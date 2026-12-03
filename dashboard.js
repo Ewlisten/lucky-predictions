@@ -54,16 +54,33 @@ const TIER_MAP = {
 
 // ---------- Exclusion pre-filter (runs before getTier, gates what reaches it) ----------
 // EDGE is read here for filtering only and must never be rendered/exposed in the DOM.
-function passesFilters(stat, rec, edge) {
+function passesFilters(stat, rec, edge, line) {
   const direction = getDirection(rec);
   if (stat === 'PTS' && direction === 'UNDER') return false;
 
   const edgeNum = parseFloat(edge);
   if (!Number.isNaN(edgeNum) && edgeNum >= 20 && edgeNum < 30) return false;
 
+  // --- 4 heavy-hitter hide rules (overs only) ---
+  if (direction === 'OVER') {
+    const strength = getStrength(rec);
+    const lineNum = parseFloat(line);
+
+    // 1. Strong-tier overs (48.9% hit rate)
+    if (strength === 'STRONG') return false;
+
+    // 2. PTS overs under line 10 (44.8% hit rate)
+    if (stat === 'PTS' && !Number.isNaN(lineNum) && lineNum < 10) return false;
+
+    // 3. AST overs at line 6.5+ (34.9% hit rate)
+    if (stat === 'AST' && !Number.isNaN(lineNum) && lineNum >= 6.5) return false;
+
+    // 4. BLK overs at line 1.5 (40.9% hit rate)
+    if (stat === 'BLK' && !Number.isNaN(lineNum) && lineNum === 1.5) return false;
+  }
+
   return true;
 }
-
 // Single source of truth for the confidence-tier mapping. rec/oppTier are raw
 // strings straight from the sheet; everything else is derived from this.
 function getTier(rec, oppTier) {
@@ -178,7 +195,7 @@ function buildPicks(rows) {
       const oppTierRaw = row[`${key}_OPP_TIER`] || row[`ALLOW_${key}_TIER`] || '';
 
       if (!line || line === 'NA' || !rec) return;
-      if (!passesFilters(key, rec, edge)) return;
+      if (!passesFilters(key, rec, edge, line)) return;
 
       const tier = getTier(rec, oppTierRaw);
       if (!tier) return;
